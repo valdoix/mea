@@ -5,6 +5,8 @@
     - starts at boot, even when nobody is logged in (runs as you, no stored password: S4U)
     - restarts automatically if Mea crashes
     - has no console window and no time limit
+    - runs at normal priority: Task Scheduler's default (7) also slows disk reads to a crawl, and
+      Mea then needed minutes to start on a large database instead of seconds
 
   Run from an elevated PowerShell (Run as administrator):
     powershell -ExecutionPolicy Bypass -File scripts\install-service.ps1
@@ -58,7 +60,7 @@ $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet `
   -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
-  -ExecutionTimeLimit ([TimeSpan]::Zero) `
+  -ExecutionTimeLimit ([TimeSpan]::Zero) -Priority 4 `
   -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew
 
 if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {

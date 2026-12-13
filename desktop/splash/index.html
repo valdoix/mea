@@ -12,6 +12,8 @@
   .mark span { color: var(--accent); }
   p { margin: 0; color: var(--muted); max-width: 32rem; }
   .err { color: #f2a7a7; }
+  .note { font-size: 0.85rem; }
+  .note[hidden] { display: none; }
   button { justify-self: center; margin-top: 0.5rem; border: 1px solid #4a3f5e; background: #1d1630; color: var(--ink); border-radius: 999px; padding: 0.5rem 1.2rem; font: inherit; cursor: pointer; }
   button[hidden] { display: none; }
   .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin: 0 3px; animation: blink 1.2s infinite both; }
@@ -23,6 +25,7 @@
 <main>
   <div class="mark">Mea <span>✿</span></div>
   <p id="status"><span class="dot"></span><span class="dot"></span><span class="dot"></span></p>
+  <p id="note" class="note" hidden>This can take a few minutes when the database is large. Settings → Storage → Compact makes the next start faster.</p>
   <button id="retry" hidden>Try again</button>
 </main>
 <!-- A file, not inline, for the window's Content-Security-Policy (tauri.conf.json). -->
