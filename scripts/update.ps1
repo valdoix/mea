@@ -181,8 +181,14 @@ $subject = (& $git log -1 --format=%s 2>$null | Select-Object -First 1)
 # The task runs either Bun with the source, or dist\mea.exe (install-service.ps1 -Exe).
 $exeMode = $false
 try {
-  $action = (Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop).Actions | Select-Object -First 1
+  $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop
+  $action = $task.Actions | Select-Object -First 1
   $exeMode = [bool]($action.Execute -like "*mea.exe")
+  # Task Scheduler's default priority (7) also slows disk reads, and Mea then takes minutes to start.
+  # Changing it needs administrator rights, which this script doesn't have, so it only says how.
+  if ($task.Settings.Priority -gt 6) {
+    Write-Log "The '$TaskName' task runs at low priority ($($task.Settings.Priority)), which makes Mea slow to start. To fix it, run this once in PowerShell opened as administrator: `$t = Get-ScheduledTask -TaskName '$TaskName'; `$t.Settings.Priority = 4; Set-ScheduledTask -InputObject `$t"
+  }
 } catch {
   Write-Log "Couldn't read the '$TaskName' task ($($_.Exception.Message)); assuming it runs Bun."
 }
@@ -238,10 +244,11 @@ if (-not $restarted) {
 }
 
 # 3. Wait for Mea to come back.
-$deadline = (Get-Date).AddSeconds(60)
+# Usually seconds, but a large database on a low-priority task once took about five minutes.
+$deadline = (Get-Date).AddMinutes(5)
 while ((Get-Date) -lt $deadline -and -not (Test-MeaUp)) { Start-Sleep -Seconds 1 }
 if (-not (Test-MeaUp)) {
-  Finish $false $true "Updated to $version, but Mea didn't answer within a minute of restarting. Check the logs."
+  Finish $false $true "Updated to $version, but Mea didn't answer within 5 minutes of restarting. Start it by hand (bun run start in its folder) to see what it prints."
 }
 $changes = if ($count -eq "0") { "nothing new to pull" } elseif ($count -eq "1") { "1 new change" } else { "$count new changes" }
 if ($fromBranch) { $changes += ", back on $mainBranch from $fromBranch" }

@@ -54,23 +54,43 @@ fn wait_alive(limit: Duration) -> bool {
     false
 }
 
-/// Called by the splash screen: finds Mea, starting its Scheduled Task if it isn't answering.
+/// How long a restart or update waits for Mea before giving up. Usually seconds, but a large database
+/// on a low-priority task once took about five minutes.
+const SLOW_START: Duration = Duration::from_secs(10 * 60);
+
+/// Whether the task's Mea process is still up (starting, or answering). The state is an enum name, so
+/// it reads the same on any Windows language, unlike schtasks /Query.
+fn task_running() -> bool {
+    let query = format!("(Get-ScheduledTask -TaskName '{}').State", task_name().replace('\'', "''"));
+    Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &query])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "Running")
+        .unwrap_or(false)
+}
+
+/// Called by the splash screen: finds Mea, starting its Scheduled Task if it isn't running.
+/// Gives Mea's address once it answers, or None while the task is still starting it: the splash
+/// calls again, so a slow start shows as "still starting" and not as an error.
 #[tauri::command]
-async fn ensure_mea() -> Result<String, String> {
+async fn ensure_mea() -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(|| {
         if alive() {
-            return Ok(mea_url());
+            return Ok(Some(mea_url()));
         }
         let task = task_name();
-        if !schtasks(&["/Run", "/TN", &task]) {
+        if !task_running() && !schtasks(&["/Run", "/TN", &task]) {
             return Err(format!(
                 "Mea isn't running, and there's no \"{task}\" task to start. Run scripts\\install-service.ps1 once (as administrator), or start Mea with \"bun run start\"."
             ));
         }
-        if wait_alive(Duration::from_secs(30)) {
-            Ok(mea_url())
+        if wait_alive(Duration::from_secs(15)) {
+            Ok(Some(mea_url()))
+        } else if task_running() {
+            Ok(None)
         } else {
-            Err("Mea's task started but Mea didn't answer within 30 seconds. Check the logs in its data folder.".into())
+            Err("Mea's task stopped before Mea answered. Try again; if it keeps stopping, run \"bun run start\" in Mea's folder to see what it prints.".into())
         }
     })
     .await
@@ -92,7 +112,7 @@ fn restart_mea(app: &AppHandle) {
         schtasks(&["/End", "/TN", &task]);
         std::thread::sleep(Duration::from_secs(2));
         schtasks(&["/Run", "/TN", &task]);
-        if wait_alive(Duration::from_secs(30)) {
+        if wait_alive(SLOW_START) {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.eval("location.reload()");
             }
@@ -150,7 +170,7 @@ fn update_mea(app: &AppHandle, item: MenuItem<Wry>) {
                 .creation_flags(CREATE_NO_WINDOW)
                 .status();
         }
-        if wait_alive(Duration::from_secs(30)) {
+        if wait_alive(SLOW_START) {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.eval("location.reload()");
             }
