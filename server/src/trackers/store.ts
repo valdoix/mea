@@ -317,7 +317,7 @@ interface EventRow {
 }
 
 /** Writes ops for a message (replacing that message+swipe's earlier ops from the same sources). */
-export function writeEvents(chatId: string, anchor: { messageId: string | null; swipeIdx: number }, ops: Op[], source: EventSource, opts: { replace?: EventSource[] } = {}): string[] {
+export function writeEvents(chatId: string, anchor: { messageId: string | null; swipeIdx: number }, ops: Op[], source: EventSource, opts: { replace?: EventSource[]; before?: EventSource } = {}): string[] {
   const t = now();
   const ids: string[] = [];
   tx(() => {
@@ -331,6 +331,14 @@ export function writeEvents(chatId: string, anchor: { messageId: string | null; 
       );
     }
     let ord = (one<{ o: number | null }>("SELECT MAX(ord) AS o FROM tracker_events WHERE chat_id = ? AND message_id IS ?", chatId, anchor.messageId)?.o ?? 0) + 1;
+    // `before`: these lines go ahead of that source's lines on the message (a re-read under your corrections), the rest moving down.
+    const first = opts.before && ops.length
+      ? one<{ o: number | null }>("SELECT MIN(ord) AS o FROM tracker_events WHERE chat_id = ? AND message_id IS ? AND source = ? AND (swipe_idx = -1 OR swipe_idx = ?)", chatId, anchor.messageId, opts.before, anchor.swipeIdx)?.o
+      : null;
+    if (first != null) {
+      run("UPDATE tracker_events SET ord = ord + ? WHERE chat_id = ? AND message_id IS ? AND ord >= ?", ops.length, chatId, anchor.messageId, first);
+      ord = first;
+    }
     for (const op of ops) {
       const id = newId();
       ids.push(id);

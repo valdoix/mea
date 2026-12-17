@@ -176,6 +176,7 @@
 
   const KIND: Record<string, string> = {
     ledger: "records",
+    reply_line: "a reply's records",
     merge: "cast",
     codex: "codex",
     codex_add: "codex",
@@ -286,6 +287,8 @@
             {#if c.data?.risky && !c.data?.noUndo}<span class="tiny warn">The story can't redo this by itself; Undo can.</span>{/if}
             {#if c.kind === "ledger" || c.kind === "steer" || c.kind === "world_person"}
               <ul class="lines">{#each c.after.split("\n") as l, i (i)}<li>{l}</li>{/each}</ul>
+            {:else if c.kind === "reply_line"}
+              <span class="small diff">{#if c.before}<span class="del">{c.before}</span> → {/if}{#if c.after === "(taken out)"}<i>taken out</i>{:else}<span class="add">{c.after}</span>{/if}</span>
             {:else if c.kind === "merge" || c.kind === "codex_merge" || c.kind === "codex_unmerge"}
               <span class="small">{c.before} → {c.after}</span>
             {:else if c.kind === "memory_forget" || c.kind === "codex_delete"}

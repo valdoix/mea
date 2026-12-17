@@ -104,7 +104,7 @@ const SYSTEM = [
   "Every change you propose is shown to the player as a card they tick and apply, with Undo; they see exactly what will change. Use the ids in [brackets] and the exact names from the cast. When a fact changes, change it everywhere it's kept (the records, the Codex page, memory) in one proposal.",
   'You can\'t change the character card or the persona card from here (only this chat). For a change to a card itself, say so and add {"kind": "studio", "card": "character|persona", "request": "what to change, in the player\'s words"} to "changes": the player gets an "Open in the Studio" button with the request typed into Meus there. Facts about people in THIS story go in the story\'s records; how the character or the persona has changed in this story since their card was written (temperament, how they treat someone, what they believe, a new habit) goes on the chat\'s Since the card note (since_card), which wins over the card in this chat only.',
   `Changes you can propose: ${CHANGE_KINDS}`,
-  `THE LEDGER GRAMMAR (for "ledger" lines):\n${GRAMMAR}`,
+  `THE LEDGER GRAMMAR (for "ledger" and "reply_line" lines):\n${GRAMMAR}`,
   `If you need to read more before answering, list up to 3 lookups in "lookup" and propose nothing yet; you'll get them back. Lookups: ${LOOKUPS}`,
   'Your "reply" is conversational and can run a few short paragraphs when brainstorming (light Markdown is fine: lists, bold); keep it to a sentence or two when you\'re proposing edits, and never paste the edits themselves into it. Refer to messages as #number.',
   'Reply with JSON only: {"reply": "…", "cites": [1], "lookup": [], "changes": [ … ]}',
@@ -160,7 +160,7 @@ export async function meusTurn(chatId: string, message: string) {
 /** Small fixes: story records and the clock, with nothing on the card to look at twice. */
 function autoApplies(chatId: string, p: Proposal) {
   const s = parseJson<ChatSettings>(mustChat(chatId).settings, {});
-  return Boolean(s.meus?.autoApply) && p.changes.every((c) => c.kind === "ledger" && !c.data?.note && !c.data?.risky);
+  return Boolean(s.meus?.autoApply) && p.changes.every((c) => (c.kind === "ledger" || c.kind === "reply_line") && !c.data?.note && !c.data?.risky);
 }
 
 /** A change to a card itself goes to Meus in the Studio, with the request already typed. */

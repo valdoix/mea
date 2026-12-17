@@ -927,7 +927,7 @@ export class Folder {
   private push(ctx: Ctx, c: Omit<Change, "source">) {
     const engine = ctx.ev.source === "engine" ? { event: ctx.ev.id, ...(ctx.ev.op.why?.length ? { why: ctx.ev.op.why } : {}) } : {};
     const line = c.kind === "knowledge" && (ctx.ev.source === "model" || ctx.ev.source === "inline") ? { lineId: ctx.ev.id } : {};
-    ctx.changes.push({ ...c, source: ctx.ev.source, ...engine, ...line });
+    ctx.changes.push({ ...c, source: ctx.ev.source, ...engine, ...line, ...(ctx.ev.messageId ? { line: ctx.ev.id } : {}) });
   }
   private isLocked(path: string) {
     const p = path.toLowerCase();
