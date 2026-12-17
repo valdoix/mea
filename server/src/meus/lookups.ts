@@ -18,6 +18,7 @@ import { flagKey, quietKeys } from "../accuracy/quiet";
 import { worldView } from "../sim/service";
 import type { Looked } from "../assistant/core";
 import { castKey, castProfiles, currentFold } from "../trackers/store";
+import { replyLines } from "../trackers/replylines";
 import type { Character, WorldState } from "../trackers/types";
 
 /**
@@ -31,7 +32,7 @@ export const LOOKUPS = [
   '"person: <name>" everything about one person: their cast entry, bonds, things, secrets, journal, Codex page and memories;',
   '"records: <bonds|facts|items|threads|promises|deadlines|plants|clues|calendar|places|gauges|custom>" one part of the story\'s records, in full, with ids;',
   '"timeline: clock" how the story clock moved, message by message;',
-  '"message: <number>" one message in full;',
+  '"message: <number>" one message in full, with the story-record lines written for it ([line ids]; change them with reply_line);',
   '"codex: <name>" a Codex page with its id, aliases, status and facts (or "codex: all" for the list);',
   '"memories: <words>" memories that mention these words, with their ids;',
   '"summaries: all" the scene and chapter summaries with their ids (or "summaries: <words>");',
@@ -124,7 +125,10 @@ function message(chatId: string, n: string): Looked | null {
   if (!m) return null;
   const names = chatNames(chatId);
   const who = m.name ?? (m.role === "user" ? names.user : m.role === "assistant" ? names.char : m.role);
-  return { title: `Message #${m.seq} · ${who}`, text: `${m.swipes > 1 ? `(${m.swipes} versions; this is the one shown)\n` : ""}${clip(m.content, 8000)}` };
+  const by: Record<string, string> = { model: "the tracker", inline: "the story model", user: "the player or you", init: "the card", timeskip: "a time skip", engine: "the world off the page, not editable" };
+  const lines = replyLines(chatId, m.id).map((l) => `[${l.id}] ${l.line} (${by[l.source] ?? l.source})${l.verdict && !l.verdict.ok ? ` — refused: ${l.verdict.reason ?? "it didn't apply"}` : l.changes.length ? ` → ${l.changes.map((c) => c.text).join("; ")}` : ""}`);
+  const records = lines.length ? `\n\nStory-record lines written for it (what "What changed" under it shows):\n${clip(lines.join("\n"), 4000)}` : "";
+  return { title: `Message #${m.seq} · ${who}`, text: `${m.swipes > 1 ? `(${m.swipes} versions; this is the one shown)\n` : ""}${clip(m.content, 8000)}${records}` };
 }
 
 function codex(chatId: string, name: string): Looked | null {

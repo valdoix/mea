@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { stash } from "../services/undo";
+import { stash, stashRestore } from "../services/undo";
+import { editReplyLines, replyLines, undoReplyEdit } from "../trackers/replylines";
 import { z } from "zod";
 import { all, one, parseJson } from "../db/db";
 import { badRequest, body, must, notFound } from "../lib/http";
@@ -141,6 +142,20 @@ trackers.get("/chats/:id/trackers/message/:mid", (c) => {
     events: events.map((e) => ({ ...e, verdict: fold.verdicts[e.id] ?? null })),
     changes: fold.changes[mid] ?? [],
   });
+});
+
+/** A reply's lines, each with the chips it made, for editing what that reply changed. */
+trackers.get("/chats/:id/trackers/message/:mid/lines", (c) => c.json({ lines: replyLines(c.req.param("id"), c.req.param("mid")) }));
+
+/** Correct, take out or add lines on one reply (they become yours); the toast's Undo puts them back. */
+trackers.post("/chats/:id/trackers/message/:mid/lines", async (c) => {
+  const chatId = c.req.param("id");
+  const mid = c.req.param("mid");
+  const line = z.string().max(2000);
+  const input = await body(c, z.object({ edit: z.array(z.object({ id: z.string().max(80), line })).max(60).optional(), remove: z.array(z.string().max(80)).max(60).optional(), add: z.array(line).max(60).optional() }));
+  const u = editReplyLines(chatId, mid, input);
+  const undo = u ? stashRestore("Edit of a reply's changes", () => undoReplyEdit(chatId, u)) : null;
+  return c.json({ undo, lines: replyLines(chatId, mid) });
 });
 
 /** Your edits (TRK-05): ledger lines, anchored to the newest message on every swipe of it. */

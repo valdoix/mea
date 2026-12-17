@@ -10,7 +10,12 @@ export interface TrackerChange {
   event?: string;
   why?: string[];
   lineId?: string;
+  /** The reply's line that made it (edit it from the reply). */
+  line?: string;
 }
+
+/** The icon for each kind of change, in the roll and its editor. */
+export const CHANGE_ICON: Record<string, string> = { clock: "🕰", weather: "🌦", place: "📍", cast: "👥", mood: "🎭", body: "🩹", look: "👗", trait: "✨", bond: "💞", romance: "💗", knowledge: "🧠", secret: "🤫", item: "🎒", thread: "🧵", promise: "🤝", owe: "⚖", deadline: "⏰", plant: "🌱", clue: "🔎", gauge: "📊", faction: "🏛", reputation: "🏷", calendar: "📅", motif: "🔁", milestone: "🌟", death: "🕯", custom: "📌", journal: "📓", scene: "🎬", drive: "🎯", pressure: "🌀", edit: "✏️" };
 
 /**
  * The cast roll under a reply: what it changed, filed under the person it happened to, with

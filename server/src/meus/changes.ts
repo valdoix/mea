@@ -23,6 +23,7 @@ import { correctMemory } from "../memory/remember";
 import type { ProposedChange } from "../assistant/core";
 import { type ChatSettings, editMessage, getMessageRow, mustChat, setMessageFlags, softDeleteChat, softDeleteMessage, updateChat } from "../services/chats";
 import { userEditAt, timeskip, untilMinutes } from "../trackers/service";
+import { editReplyLines, type LinesUndo, previewReplyEdit, undoReplyEdit } from "../trackers/replylines";
 import { promisesFor, type PromiseVerdict, setPromise } from "../trackers/promises";
 import { bondsReport, deskCue, secretsReport, threadsReport } from "../steer/desk";
 import { castKey, castProfiles, currentFold, deleteEvent, dryRunOps, linesToOps, moveCastProfile, saveCastProfile } from "../trackers/store";
@@ -46,6 +47,7 @@ import { retellOptions, startRetold } from "../services/versionchat";
 
 export const CHANGE_KINDS = [
   '{"kind": "ledger", "lines": ["…"], "at": <message number, only when a correction holds from an earlier message on>, "why": "short label"} for the story\'s records: the clock and calendar, weather, place, people\'s state, bonds, romance, facts and secrets, things, threads, promises and debts, deadlines, planted details, clues, gauges, custom trackers. Write ledger lines (grammar below), plus these lines only you may write: "rename Old Name: New Name", "edit [\\"chars\\",\\"<id>\\",\\"mood\\",\\"name\\"] = \\"calm\\"" (any field by path as JSON; null removes; ids are in [brackets]), "lock <path>", "unset <path>", and "expose #<secret key>: +1 — why" (a secret’s exposure clock, 0–6). To correct the clock write the right absolute time ("clock: Day 3 21:15"); it may go backwards.',
+  '{"kind": "reply_line", "message": <number>, "line": "<line id from message: <number>>", "text": "the corrected line, or \"\" to take it out"} fixes what one reply changed ("What changed" under it) where it was written: leave out "line" to add a line to that reply; read the message first for its line ids. Use it when a reply\'s own record is wrong; use ledger lines for a correction that holds from now on;',
   '{"kind": "merge", "from": "<cast name>", "into": "<cast name>"} two cast entries that are one person: the first folds into the second in the story, the cast profiles and the Codex;',
   '{"kind": "codex", "id": "<page id or name>", "name": "…", "entityKind": "person|place|object|group|concept", "aliases": ["…"], "description": "…", "status": "active|dead|missing|gone|unknown", "facts": ["the whole new list"]} to edit a Codex page (only the fields that change);',
   '{"kind": "codex_add", "name": "…", "entityKind": "…", "aliases": [], "description": "…"}; {"kind": "codex_merge", "keep": "<page>", "merge": ["<page>", …]}; {"kind": "codex_unmerge", "id": "<page>"}; {"kind": "codex_delete", "id": "<page>"};',
@@ -104,6 +106,7 @@ export type UndoStep =
   | { t: "faction"; id: string; row: CastFaction | null }
   | { t: "placeProfile"; id: string; prev: PlaceProfile | null }
   | { t: "chatDrop"; id: string }
+  | { t: "replyLines"; undo: LinesUndo }
   | { t: "offpageRestore"; id: string; patch: { label: string; neverSay: string[]; hintAs: string; hints: HintBudget; status: "kept" | "revealed" } };
 
 type Raw = Record<string, unknown>;
@@ -201,6 +204,38 @@ export function checkChanges(chatId: string, raw: Raw[]): { changes: Omit<Propos
         before: "",
         after: shown.join("\n"),
         data: { lines: good.map((o) => o.raw), messageId: at?.id ?? null, seq: at?.seq ?? null, ...(warns.length ? { note: warns.join("; ") } : {}) },
+      });
+    } else if (kind === "reply_line") {
+      const m = messageBySeq(chatId, c.message);
+      if (!m) {
+        dropped.push(`there's no message #${str(c.message)}`);
+        continue;
+      }
+      const id = str(c.line);
+      const text = typeof c.text === "string" ? c.text.trim() : "";
+      if (!id && !text) continue;
+      const input = !id ? { add: [text] } : text ? { edit: [{ id, line: text }] } : { remove: [id] };
+      let pv: ReturnType<typeof previewReplyEdit>;
+      try {
+        pv = previewReplyEdit(chatId, m.id, input);
+      } catch (e) {
+        dropped.push(`#${m.seq}: ${(e as Error).message}`);
+        continue;
+      }
+      const res = pv.edits[0] ?? pv.adds[0];
+      if (res && !res.verdict?.ok) {
+        dropped.push(`"${res.line}": ${res.verdict?.reason ?? "it wouldn't apply"}`);
+        continue;
+      }
+      const was = pv.edits[0]?.was ?? pv.removes[0]?.line ?? "";
+      if (!res && !pv.removes.length) continue;
+      out.push({
+        kind: "reply_line",
+        target: m.id,
+        label: `${why || (pv.removes.length ? "Take a line out" : was ? "Correct a line" : "Add a line")} · what #${m.seq} changed`,
+        before: was,
+        after: res ? (res.changes.length ? res.changes.map((x) => x.text).join("; ") : res.line) : "(taken out)",
+        data: { messageId: m.id, seq: m.seq, input, ...(res?.verdict?.warn ? { note: res.verdict.warn } : {}) },
       });
     } else if (kind === "merge") {
       const from = castChar(chatId, str(c.from));
@@ -904,6 +939,10 @@ export function applyChange(chatId: string, c: ProposedChange): UndoStep[] {
       if (!ops.length) return [];
       return [{ t: "events", ids: userEditAt(chatId, ops, (d.messageId as string | null) ?? null) }];
     }
+    case "reply_line": {
+      const u = editReplyLines(chatId, String(d.messageId), d.input as Parameters<typeof editReplyLines>[2]);
+      return u ? [{ t: "replyLines", undo: u }] : [];
+    }
     case "merge": {
       const from = String(d.from);
       const into = String(d.into);
@@ -1177,6 +1216,9 @@ export function undoStep(chatId: string, s: UndoStep) {
       return;
     case "events":
       for (const id of s.ids) deleteEvent(chatId, id);
+      return;
+    case "replyLines":
+      undoReplyEdit(chatId, s.undo);
       return;
     case "faction":
       restoreFaction(chatId, s.id, s.row);

@@ -1673,6 +1673,8 @@ export interface TrackerChange {
   why?: string[];
   /** docs/31 1.1: the tracker's line behind a knowledge chip ("wasn't there" takes one person off it). */
   lineId?: string;
+  /** The reply's line that made this change (edit it from the reply). */
+  line?: string;
 }
 
 export interface TemplateField {

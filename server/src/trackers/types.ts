@@ -564,6 +564,8 @@ export interface Change {
   why?: string[];
   /** docs/31 1.1: the tracker's line behind a knowledge chip, so "wasn't there" can take one person off it. */
   lineId?: string;
+  /** The reply's line that made this change, so it can be edited or taken out from the reply. */
+  line?: string;
 }
 
 export interface Verdict {

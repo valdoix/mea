@@ -403,7 +403,7 @@
       </div>
     {/if}
 
-    {#if chips.length && !editing && !streaming && !marginNotes}<ChangeChips changes={chips} />{/if}
+    {#if chips.length && !editing && !streaming && !marginNotes}<ChangeChips changes={chips} messageId={message.id} seq={message.seq} />{/if}
     {#if !editing && !streaming && !marginNotes}<FiledChips messageId={message.id} />{/if}
     {#if !editing && !streaming && !isUser}<LessonChip messageId={message.id} />{/if}
     {#if !isUser && !editing && !streaming && page.thoughts !== "never"}<ThoughtsDrawer changes={chips} open={page.thoughts === "always"} />{/if}

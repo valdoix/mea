@@ -165,7 +165,9 @@ export async function runTrackerUpdate(p: { chatId: string; messageId: string; s
   // The message may have been swiped or edited while the model was writing.
   const now = getMessageRow(p.messageId);
   if (!now || now.deleted_at || now.active_swipe !== p.swipeIdx) return;
-  writeEvents(p.chatId, { messageId: p.messageId, swipeIdx: p.swipeIdx }, groupReach(closingOps(parsed.ops, messages), before, fc, messages, quiet), "model", { replace: ["model"] });
+  // Reading a reply again keeps your corrections to it on top: its new lines go under yours.
+  const again = hasEvents(p.chatId, p.messageId, p.swipeIdx, ["model"]);
+  writeEvents(p.chatId, { messageId: p.messageId, swipeIdx: p.swipeIdx }, groupReach(closingOps(parsed.ops, messages), before, fc, messages, quiet), "model", { replace: ["model"], ...(again ? { before: "user" as const } : {}) });
   afterUpdate(p.chatId, p.messageId, p.swipeIdx);
 }
 

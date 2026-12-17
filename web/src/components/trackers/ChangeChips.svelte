@@ -11,16 +11,17 @@
 <script lang="ts">
   import Modal from "../Modal.svelte";
   import NotThere from "./NotThere.svelte";
-  import { ChevronDown, Info } from "../../lib/icons";
+  import ReplyLines from "./ReplyLines.svelte";
+  import { ChevronDown, Info, Pencil } from "../../lib/icons";
   import { storyColors, voiceColor } from "../../lib/voices";
   import { trk } from "../../lib/trackers.svelte";
-  import { byRank, castRoll, type TrackerChange as Change } from "../../lib/castroll";
+  import { byRank, CHANGE_ICON as icon, castRoll, type TrackerChange as Change } from "../../lib/castroll";
   import { post } from "../../lib/api";
   import { errorToast, toast } from "../../lib/state.svelte";
   import type { TrackerChange } from "../../lib/types";
 
   /** The cast roll: what this reply changed, filed under the person it happened to. */
-  let { changes: all }: { changes: TrackerChange[]; max?: number } = $props();
+  let { changes: all, messageId, seq }: { changes: TrackerChange[]; max?: number; messageId?: string; seq?: number } = $props();
   let open = $state(false);
   // Private thoughts and hidden feelings live in the drawer under the reply, never here.
   const changes = $derived(all.filter((c) => c.kind !== "thought" && c.kind !== "mask"));
@@ -31,10 +32,19 @@
   const color = (name: string) => colors.get(name.toLowerCase()) || voiceColor(name, trk.data?.profiles[name.toLowerCase()]?.color);
   const short = (name: string) => name.match(/['‘’"“]([^'‘’"”]+)['‘’"”]/)?.[1] ?? name.split(/\s+/)[0]!;
 
-  const icon: Record<string, string> = { clock: "🕰", weather: "🌦", place: "📍", cast: "👥", mood: "🎭", body: "🩹", look: "👗", trait: "✨", bond: "💞", romance: "💗", knowledge: "🧠", secret: "🤫", item: "🎒", thread: "🧵", promise: "🤝", owe: "⚖", deadline: "⏰", plant: "🌱", clue: "🔎", gauge: "📊", faction: "🏛", reputation: "🏷", calendar: "📅", motif: "🔁", milestone: "🌟", death: "🕯", custom: "📌", journal: "📓", scene: "🎬", drive: "🎯", pressure: "🌀", edit: "✏️" };
   const sourceLabel: Record<string, string> = { model: "the tracker model", inline: "the story model", user: "you", init: "the card", timeskip: "a time skip", engine: "the world off the page" };
   const tip = (c: { reason?: string; flag?: string }) => [c.reason, c.flag].filter(Boolean).join(" · ") || undefined;
   const count = (n: number) => `${n} change${n === 1 ? "" : "s"}`;
+
+  // What this reply changed can be corrected where it shows: the lines behind it open in an editor.
+  let editing = $state(false);
+  let focus = $state<string | null>(null);
+  const canEdit = $derived(Boolean(messageId && trk.chatId));
+  const editable = (c: Change) => canEdit && Boolean(c.line) && c.source !== "engine";
+  function edit(c?: Change) {
+    focus = c?.line ?? null;
+    editing = true;
+  }
 
   // docs/21 1.1–1.3: what the world did off the page says why, and can be taken back where it shows.
   let asking = $state<string | null>(null);
@@ -92,6 +102,7 @@
         <span class="faces">{#each people.slice(0, 6) as r (r.name)}{@render orb(r.name!, "sm")}{/each}</span>
         <span class="chev"><ChevronDown size={16} /></span>
       </button>
+      {#if canEdit}<button class="why" onclick={() => edit()} title="Edit what this reply changed" aria-label="Edit what this reply changed"><Pencil size={14} /></button>{/if}
       <button class="why" onclick={() => (open = true)} title="Why each of these changed" aria-label="Why each of these changed"><Info size={15} /></button>
     </header>
 
@@ -139,13 +150,18 @@
                     {/if}
                     {@render engine(b.c)}
                     </div>
+                    {#if editable(b.c)}<button class="pen" onclick={() => edit(b.c)} title="Edit this" aria-label="Edit this change"><Pencil size={12} /></button>{/if}
                   </div>
                 {/each}
               </div>
             {:else}
               <div class="chips">
                 {#each r.beats as b, j (j)}
-                  <span class="chip {b.c.tone ?? ''}" class:flagged={Boolean(b.c.flag)} title={tip(b.c)}><span aria-hidden="true">{icon[b.c.kind] ?? "•"}</span> <span>{b.c.text}</span></span>
+                  {#if editable(b.c)}
+                    <button type="button" class="chip {b.c.tone ?? ''}" class:flagged={Boolean(b.c.flag)} title={[tip(b.c), "Click to edit"].filter(Boolean).join(" · ")} onclick={() => edit(b.c)}><span aria-hidden="true">{icon[b.c.kind] ?? "•"}</span> <span>{b.c.text}</span></button>
+                  {:else}
+                    <span class="chip {b.c.tone ?? ''}" class:flagged={Boolean(b.c.flag)} title={tip(b.c)}><span aria-hidden="true">{icon[b.c.kind] ?? "•"}</span> <span>{b.c.text}</span></span>
+                  {/if}
                 {/each}
               </div>
             {/if}
@@ -168,6 +184,8 @@
     {/each}
   </div>
 </Modal>
+
+{#if canEdit && messageId}<ReplyLines bind:open={editing} chatId={trk.chatId!} {messageId} {seq} {focus} />{/if}
 
 <style>
   .roll {
@@ -321,13 +339,49 @@
   }
   .beat {
     display: grid;
-    grid-template-columns: 1.3rem 1fr;
+    grid-template-columns: 1.3rem 1fr auto;
     gap: 0.4rem;
     font: 400 var(--fs-sm, 0.9rem) / 1.45 var(--font-ui);
     overflow-wrap: anywhere;
   }
   .beat .e {
     text-align: center;
+  }
+  /* Edit one change: quiet until you reach for it (always there on touch screens). */
+  .pen {
+    align-self: start;
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .beat:hover .pen,
+  .pen:focus-visible {
+    opacity: 1;
+  }
+  .pen:hover {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  @media (hover: none) {
+    .pen {
+      opacity: 0.6;
+    }
+  }
+  button.chip {
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  button.chip:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
   }
   .beat.flagged .e {
     filter: drop-shadow(0 0 3px var(--warn));

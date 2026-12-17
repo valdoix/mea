@@ -26,7 +26,7 @@ The design that was reviewed and approved is in the project files (`meus/meus-de
 - The running summary, the last 12 messages with their numbers, and counts of everything else (with likely Codex duplicates).
 - The Archivist's numbered sources for your message, so answers can cite them.
 
-**On request (`meus/lookups.ts`), up to three rounds:** `search:` (deep search of the messages), `recall:`, `person:`, `records:` (any part of Story → Data, with ids), `timeline: clock`, `message: 42`, `codex:` (one page, or `all`), `memories:`, `summaries:`, `journal:`, `world: all` (subplots, proposals, fates, people off the page), `lore:` (the lorebooks this chat uses), `inbox: all`, `checks: all` (what the continuity checker and scene reconcile already flagged, for "What's inconsistent right now?") and `wiki:` (the fandom wiki the Studio researched for this card, else Wikipedia). What it read shows under the answer.
+**On request (`meus/lookups.ts`), up to three rounds:** `search:` (deep search of the messages), `recall:`, `person:`, `records:` (any part of Story → Data, with ids), `timeline: clock`, `message: 42` (with the story-record lines written for it, and their ids), `codex:` (one page, or `all`), `memories:`, `summaries:`, `journal:`, `world: all` (subplots, proposals, fates, people off the page), `lore:` (the lorebooks this chat uses), `inbox: all`, `checks: all` (what the continuity checker and scene reconcile already flagged, for "What's inconsistent right now?") and `wiki:` (the fandom wiki the Studio researched for this card, else Wikipedia). What it read shows under the answer.
 
 The brief also lists the guidance chips (and which are on), the author's note, and counts for the world, lore and journals.
 
@@ -35,6 +35,7 @@ The brief also lists the guidance chips (and which are on), the author's note, a
 | Change | Through |
 |---|---|
 | Story records: clock, weather, place, people, bonds, facts, things, threads, promises, deadlines, custom trackers; rename, `edit` by path, lock | ledger lines, folded as a dry run first (`dryRunOps`); a correction can be anchored at an earlier message (`userEditAt`), and the clock may go backwards |
+| What one reply changed (the "What changed" roll under it): correct a line, take one out, add one | `reply_line`, edited in place (`trackers/replylines.ts`); the line becomes yours, so reading the reply again keeps it. `message: 42` lists the reply's lines with their ids |
 | Merge two cast entries | the `merge` line, the cast profiles, and the Codex pages together |
 | Codex: edit (name, kind, aliases, description, status, facts), add, merge, unmerge, delete | `updateEntity`, `createEntity`, `mergeEntities`, `unmergeEntity`, `deleteEntity` |
 | Split one cast entry that is really two people | ledger `edit` of the first one's aliases, a `cast:` line for the second, their own lines; a Codex page merged under that name stands on its own again |
@@ -99,3 +100,5 @@ The Archivist's routes are unchanged.
 - the checks, inbox and world lookups;
 - the hand-off to the Studio;
 - small fixes applied right away, with Undo.
+
+`replylines.test.ts` covers editing what a reply changed: in place, from the roll's editor and its routes, and by Meus, each undone.
